@@ -1,0 +1,4 @@
+# Полный набор (с окнами OpenCV). Нужны системные libGL/libglib (обычно есть на десктопе).
+pyrealsense2>=2.54
+numpy>=1.21
+opencv-python>=4.5

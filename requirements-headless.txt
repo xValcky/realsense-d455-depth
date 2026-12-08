@@ -1,0 +1,4 @@
+# Без GUI: сервер, SSH, Docker, нет libGL. cv2.imshow недоступен, всё остальное работает.
+pyrealsense2>=2.54
+numpy>=1.21
+opencv-python-headless>=4.5

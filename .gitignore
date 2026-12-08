@@ -1,0 +1,9 @@
+.venv/
+env.sh
+wheels/
+captures/
+*.bag
+*.ply
+__pycache__/
+*.pyc
+.pytest_cache/
