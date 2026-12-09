@@ -105,6 +105,7 @@ chmod +x scripts/*.sh
 | ARM с Python 3.13+ | `./scripts/install_nosudo.sh --uv 3.12` |
 | 32-бит ARM / pip не нашёл колесо | `./scripts/install_nosudo.sh`, затем `./scripts/build_from_source.sh` |
 | Устройство без интернета | раздел 4.4 |
+| Linux в VirtualBox / VMware / KVM | сначала пробросить камеру — раздел 8, затем `install_udev_rules.sh` + `install_nosudo.sh` |
 
 Проверка:
 
@@ -156,6 +157,11 @@ sudo apt-get install -y librealsense2-utils librealsense2-dev
 
 Если для вашей версии Ubuntu в репозитории Intel пакетов нет (или это не Ubuntu),
 скрипт ставит зависимости сборки и предлагает `./scripts/build_from_source.sh --with-viewer`.
+
+> **Свежие релизы Ubuntu (например, 26.04).** Пакеты Intel обычно появляются с
+> задержкой. Если `realsense-viewer` не нужен, проще и быстрее обойтись без apt-пути:
+> `./scripts/install_udev_rules.sh && ./scripts/install_nosudo.sh` — колесо pyrealsense2
+> из pip есть и для новых версий Python (на x86_64 вплоть до 3.14).
 
 ### 4.2. Без sudo — `scripts/install_nosudo.sh`
 
@@ -335,7 +341,70 @@ python -m pytest tests/        # или: python tests/test_processing.py
 
 Если что-то пошло не так — [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## 8. Полезные ссылки
+---
+
+## 8. Виртуальная машина (VirtualBox, VMware, KVM)
+
+Если Linux запущен в виртуальной машине, камера, воткнутая в компьютер, **принадлежит
+хост-системе** (например, Windows) и в гостевой Linux сама не попадает: `lsusb` её
+не показывает. `./scripts/check_env.sh` распознаёт ВМ и печатает подсказку для своего
+гипервизора.
+
+### 8.1. VirtualBox (хост — Windows/Linux/macOS)
+
+1. **Выключите** ВМ полностью (не «сохранить состояние»).
+2. VirtualBox → выбрать ВМ → **Настроить → USB**:
+   * включить **USB-контроллер** и выбрать **USB 3.0 (xHCI)**. Если пункта нет или он
+     неактивен — установите **VirtualBox Extension Pack** той же версии, что и VirtualBox
+     (virtualbox.org → Downloads), затем перезапустите VirtualBox;
+   * кнопка **«+» (добавить фильтр)** → выбрать *Intel(R) RealSense(TM) Depth Camera 455*.
+     Если её нет в списке — добавить пустой фильтр и вписать **Vendor ID `8086`**,
+     **Product ID `0b5c`** (остальные поля пустые).
+3. На хосте закройте всё, что может держать камеру: RealSense Viewer, приложение
+   «Камера», браузер с видеозвонком, OBS.
+4. Запустите ВМ. Если камера не подключилась сама — в окне ВМ меню
+   **Устройства → USB → Intel RealSense D455** (галочка).
+5. Проверка в гостевом Linux:
+   ```bash
+   lsusb | grep 8086          # Intel Corp. RealSense D455
+   ./scripts/check_env.sh     # раздел USB: «Скорость USB: 5000 Мбит/с»
+   ```
+
+**Почему важен именно фильтр, а не разовое подключение через меню.** При запуске
+потоков и при аппаратном сбросе D455 отключается от USB и подключается заново (иногда
+с другим Product ID). Без фильтра VirtualBox отдаёт переподключившееся устройство
+обратно хосту, и в ВМ камера «пропадает». Если камеру иногда перехватывает хост —
+добавьте второй фильтр с Vendor ID `8086` и пустым Product ID.
+
+Пользователь гостевой ОС в группу `vboxusers` добавлять не нужно — эта группа нужна
+только на **Linux-хосте** (там: `sudo usermod -aG vboxusers $USER` и перелогиниться).
+
+### 8.2. VMware Workstation / Player
+
+VM → Settings → **USB Controller → USB compatibility: USB 3.1**, включить
+*Show all USB input devices*. После запуска: VM → Removable Devices →
+Intel RealSense D455 → **Connect (Disconnect from host)**.
+
+### 8.3. KVM/QEMU (virt-manager)
+
+Add Hardware → **Controller: USB, модель `qemu-xhci`**, затем Add Hardware →
+**USB Host Device → 8086:0b5c**. Для устойчивой работы лучше пробросить целиком
+PCI-контроллер USB (VFIO), тогда переподключения камеры ВМ не замечает.
+
+### 8.4. Ограничения ВМ
+
+* Проброс USB 3 в ВМ медленнее и менее стабилен, чем «железо». Типичные симптомы —
+  `Frame didn't arrive`, падение fps, камера пропадает при старте потока.
+  Помогает: `--fps 15`, меньшее разрешение (`--width 640 --height 480`), `--no-color`.
+* Если `check_env.sh` показывает 480 Мбит/с — в настройках ВМ выбран контроллер
+  USB 1.1/2.0, либо камера на хосте подключена в порт USB 2.
+* WSL2 — см. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#wsl2-windows) (`usbipd-win`).
+* Для постоянной работы и измерений рекомендуется нативный Linux (установка на диск
+  или live-USB): код и скрипты те же.
+* Проверить, что камера исправна, можно прямо на хосте Windows через RealSense Viewer
+  (раздел 5) — только закройте его перед подключением камеры к ВМ.
+
+## 9. Полезные ссылки
 
 * SDK librealsense: <https://github.com/IntelRealSense/librealsense>
 * Установка на Linux (официально): `doc/distribution_linux.md` и `doc/installation.md` в репозитории SDK

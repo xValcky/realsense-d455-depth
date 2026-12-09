@@ -37,6 +37,33 @@ os_codename() { . /etc/os-release 2>/dev/null && echo "${VERSION_CODENAME:-${UBU
 os_pretty()   { . /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}"; }
 arch()        { uname -m; }
 
+# Определить гипервизор. Пустая строка — железо (или контейнер).
+detect_vm() {
+  local v=""
+  if have systemd-detect-virt; then
+    v="$(systemd-detect-virt --vm 2>/dev/null || true)"
+    [ "$v" = "none" ] && v=""
+  fi
+  if [ -z "$v" ]; then
+    local dmi
+    dmi="$(cat /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor 2>/dev/null | tr '\n' ' ')"
+    case "$dmi" in
+      *VirtualBox*|*innotek*) v="oracle" ;;
+      *VMware*) v="vmware" ;;
+      *QEMU*|*KVM*) v="kvm" ;;
+      *"Virtual Machine"*|*Microsoft*) v="microsoft" ;;
+    esac
+  fi
+  case "$v" in
+    "") echo "" ;;
+    oracle) echo "VirtualBox" ;;
+    vmware) echo "VMware" ;;
+    kvm|qemu) echo "KVM/QEMU" ;;
+    microsoft) echo "Hyper-V" ;;
+    *) echo "$v" ;;
+  esac
+}
+
 # Скачать URL в файл: curl или wget (что найдётся)
 download() {
   local url="$1" out="$2"

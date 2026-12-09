@@ -8,6 +8,36 @@ source "$(dirname "$0")/common.sh"
 PROBLEMS=0
 problem() { err "$*"; PROBLEMS=$((PROBLEMS + 1)); }
 
+vm_passthrough_hint() {
+  case "$1" in
+    VirtualBox) cat <<'EOF'
+    Это VirtualBox: камеру нужно пробросить с хоста (подробно — README, раздел «Виртуальная машина»):
+      1. Выключите ВМ -> Настроить -> USB -> включить контроллер USB 3.0 (xHCI)
+         (нет пункта USB 3.0 — установите VirtualBox Extension Pack той же версии).
+      2. Там же «+» -> добавить фильтр Intel RealSense D455 (Vendor 8086, Product 0b5c).
+      3. Закройте на хосте программы, использующие камеру (Viewer, «Камера», браузер).
+      4. Запустите ВМ; при необходимости: меню «Устройства -> USB -> Intel RealSense D455».
+EOF
+    ;;
+    VMware) cat <<'EOF'
+    Это VMware: VM -> Settings -> USB Controller -> USB 3.1; затем VM -> Removable Devices ->
+      Intel RealSense D455 -> Connect. Включите «Automatically connect new USB devices».
+EOF
+    ;;
+    KVM/QEMU) cat <<'EOF'
+    Это KVM/QEMU: добавьте контроллер qemu-xhci и USB-устройство 8086:0b5c
+      (virt-manager: Add Hardware -> USB Host Device). Устройство переподключается при старте —
+      пробрасывайте целиком USB-контроллер (PCI passthrough) или используйте правило по vendor/product.
+EOF
+    ;;
+    *) echo "    Пробросьте USB-устройство 8086:0b5c в настройках гипервизора ($1) через контроллер USB 3." ;;
+  esac
+}
+
+vm_usb3_hint() {
+  echo "    В ВМ ($1) это обычно значит, что выбран контроллер USB 1.1/2.0 — включите USB 3.0 (xHCI) в настройках ВМ."
+}
+
 step "Система"
 info "ОС: $(os_pretty) | ядро $(uname -r) | $(arch)"
 have ldd && info "glibc: $(ldd --version 2>/dev/null | head -1)"
@@ -15,6 +45,13 @@ info "Пользователь: $(id -un), группы: $(id -nG)"
 if can_sudo; then info "sudo: есть"; else warn "sudo: нет (используйте install_nosudo.sh)"; fi
 [ -f /.dockerenv ] && warn "Запуск внутри Docker: нужен --privileged -v /dev:/dev (или --device) и правила udev на ХОСТЕ"
 grep -qi microsoft /proc/version 2>/dev/null && warn "WSL: USB-камеру нужно пробросить через usbipd-win; надёжнее нативный Linux"
+
+# Виртуальная машина: камеру нужно явно пробросить из хост-системы
+VM="$(detect_vm)"
+if [ -n "$VM" ]; then
+  warn "Работа в виртуальной машине: $VM. USB-камера сама в гостевую ОС не попадает — её нужно пробросить."
+  [ "$VM" = "VirtualBox" ] && have VBoxControl && info "Версия гостевых дополнений: $(VBoxControl -V 2>/dev/null)"
+fi
 
 step "USB"
 if have lsusb; then
@@ -33,11 +70,14 @@ if have lsusb; then
     SPEED_FILE="$(grep -l -i "^${RS_D455_PID}$" /sys/bus/usb/devices/*/idProduct 2>/dev/null | head -1)"
     if [ -n "$SPEED_FILE" ]; then
       SPEED="$(cat "$(dirname "$SPEED_FILE")/speed" 2>/dev/null || echo '?')"
-      if [ "$SPEED" = "480" ]; then problem "Камера на USB 2 (480 Мбит/с). Нужен синий порт USB 3 и кабель USB 3 (лучше родной)."
+      if [ "$SPEED" = "480" ] || [ "$SPEED" = "12" ]; then
+        problem "Камера на USB 2 (${SPEED} Мбит/с). Нужен синий порт USB 3 и кабель USB 3 (лучше родной)."
+        [ -n "$VM" ] && vm_usb3_hint "$VM"
       else ok "Скорость USB: ${SPEED} Мбит/с"; fi
     fi
   else
     problem "Камера не видна в lsusb. Проверьте кабель (именно USB 3 C-to-A/C), другой порт, питание хаба."
+    [ -n "$VM" ] && vm_passthrough_hint "$VM"
   fi
 else
   warn "lsusb не установлен (пакет usbutils). Проверяю /sys напрямую"
