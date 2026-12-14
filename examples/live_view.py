@@ -41,13 +41,17 @@ def run_window(cam, args):
     import numpy as np
 
     mouse = {"x": -1, "y": -1}
-    win = "RealSense D455 (q - выход, s - сохранить)"
+    # Только ASCII: бэкенд Qt (opencv-python на Linux) не находит окна с кириллицей
+    # в названии -> "NULL window handler" в setMouseCallback/getWindowProperty.
+    win = "RealSense D455 (q - quit, s - save)"
 
     def on_mouse(event, x, y, flags, param):
         mouse["x"], mouse["y"] = x, y
 
     cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
-    cv2.setMouseCallback(win, on_mouse)
+    mouse_ok = False       # Qt создаёт окно асинхронно: колбэк мыши подключаем после первых кадров
+    mouse_tries = 0
+    seen_visible = False   # закрытие окна крестиком отслеживаем только после его появления
     saved = 0
     t_prev = time.time()
     while True:
@@ -75,14 +79,30 @@ def run_window(cam, args):
         cv2.imshow(win, frame)
 
         key = cv2.waitKey(1) & 0xFF
+
+        if not mouse_ok and mouse_tries < 60:
+            mouse_tries += 1
+            try:
+                cv2.setMouseCallback(win, on_mouse)
+                mouse_ok = True
+            except cv2.error:
+                if mouse_tries == 60:
+                    print("Не удалось подключить мышь к окну — показываю расстояние в центре кадра.")
+
         if key in (ord("q"), 27):
             break
         if key == ord("s"):
             meta = save_capture(args.out, b, index=None)
             saved += 1
             print(f"Сохранено в {args.out}: {meta['files']}")
-        if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
-            break
+        try:
+            visible = cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE)
+        except cv2.error:
+            visible = None
+        if visible is not None and visible >= 1:
+            seen_visible = True
+        elif seen_visible and visible is not None and visible < 1:
+            break  # окно закрыли крестиком
     cv2.destroyAllWindows()
 
 
