@@ -48,4 +48,38 @@ def make_camera(args, record_to=None):
 
 def has_display() -> bool:
     """Есть ли графический дисплей (X11/Wayland). По SSH без -X его нет."""
+    if sys.platform in ("win32", "darwin"):
+        return True
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+_GUI_PROBE = """
+import cv2
+cv2.namedWindow("probe", cv2.WINDOW_AUTOSIZE)
+cv2.waitKey(1)
+cv2.destroyAllWindows()
+"""
+
+
+def opencv_gui_status():
+    """Может ли OpenCV открыть окно? Возвращает (ok, причина).
+
+    Проверка идёт в отдельном процессе: у opencv-python-headless функция
+    cv2.imshow существует, но падает при вызове, а Qt без дисплея может
+    аварийно завершить весь процесс — в подпроцессе это безопасно.
+    """
+    import subprocess
+
+    try:
+        r = subprocess.run([sys.executable, "-c", _GUI_PROBE], capture_output=True,
+                           text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        return False, "проверка окна OpenCV зависла (нет доступа к дисплею?)"
+    if r.returncode == 0:
+        return True, ""
+    out = (r.stderr or r.stdout or "").strip().splitlines()
+    msg = next((l for l in reversed(out) if "error" in l.lower() or "could not" in l.lower()),
+               out[-1] if out else f"код выхода {r.returncode}")
+    if "not implemented" in msg.lower():
+        msg = "установлен OpenCV без поддержки окон (opencv-python-headless)"
+    return False, msg.strip()

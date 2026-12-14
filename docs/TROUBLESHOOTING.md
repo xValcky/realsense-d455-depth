@@ -69,8 +69,10 @@
 | `ImportError: libGL.so.1: cannot open shared object file` | без root: `pip uninstall opencv-python && pip install opencv-python-headless`, запуск с `--headless`; с root: `sudo apt install libgl1` |
 | `libgthread-2.0.so.0` | с root: `sudo apt install libglib2.0-0`; без root — headless-вариант |
 | `qt.qpa.plugin: Could not load the Qt platform plugin "xcb"` | нет DISPLAY или библиотек xcb: `ssh -X`, или `--headless`; с root: `sudo apt install libxcb-xinerama0 libxkbcommon-x11-0` |
-| `cv2.imshow ... The function is not implemented` | установлен headless-вариант — используйте `--headless` или `opencv-python` |
-| Установлены оба `opencv-python` и `opencv-python-headless` | удалить оба и поставить один |
+| `The function is not implemented. Rebuild the library with Windows, GTK+ 2.x or Cocoa support` | установлен headless-вариант — `./scripts/enable_opencv_gui.sh` (или пока `--headless`) |
+| `live_view.py` пишет «Окно OpenCV открыть нельзя» и уходит в `--headless` | то же или нет библиотек Qt/xcb — `./scripts/enable_opencv_gui.sh` |
+| Под Wayland окно не появляется | `export QT_QPA_PLATFORM=xcb` (окно через XWayland); `enable_opencv_gui.sh` добавляет это в `env.sh` сам |
+| Установлены оба `opencv-python` и `opencv-python-headless` | они перезаписывают одну папку `cv2` — `./scripts/enable_opencv_gui.sh` удалит оба и поставит один |
 
 ## venv / pip без root
 

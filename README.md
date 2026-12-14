@@ -24,7 +24,8 @@ realsense-d455-depth/
 │   ├── install_sudo.sh       # установка с sudo: пакеты Intel + realsense-viewer
 │   ├── install_udev_rules.sh # права на USB (единственный шаг, где нужен root)
 │   ├── build_from_source.sh  # сборка librealsense в $HOME (ARM, нет колеса pip)
-│   └── make_offline_bundle.sh# колёса для устройства без интернета
+│   ├── make_offline_bundle.sh# колёса для устройства без интернета
+│   └── enable_opencv_gui.sh  # включить окна OpenCV (если стоит headless-вариант)
 ├── udev/99-realsense-d4xx.rules
 ├── tests/test_processing.py  # тесты без камеры
 └── docs/TROUBLESHOOTING.md   # ошибки и их решения
@@ -113,6 +114,14 @@ chmod +x scripts/*.sh
 source env.sh                       # активирует .venv (создаётся установщиком)
 python examples/list_devices.py     # должна появиться "Intel RealSense D455", USB 3.2
 python examples/live_view.py        # окно: слева RGB, справа глубина; s — сохранить, q — выход
+```
+
+Если вместо окна `live_view.py` пишет «Окно OpenCV открыть нельзя» и работает в режиме
+`--headless`, значит установлен OpenCV без поддержки окон (`opencv-python-headless`;
+установщик ставит его сам, когда не хватает системных библиотек). Включить окна:
+
+```bash
+./scripts/enable_opencv_gui.sh      # поставит полный opencv-python и недостающие библиотеки (apt, если есть sudo)
 ```
 
 ---

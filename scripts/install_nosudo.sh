@@ -143,16 +143,24 @@ ok "pyrealsense2 $("$VPY" -c 'import pyrealsense2 as rs; print(getattr(rs, "__ve
 
 # ---------------------------------------------------------------- остальное
 step "Установка numpy и OpenCV ($(basename "$REQ"))"
+# opencv-python и opencv-python-headless пишут в одну папку cv2 и ломают друг друга —
+# перед установкой убираем «другой» вариант
+if [ "$HEADLESS" -eq 1 ]; then
+  "$VPY" -m pip uninstall -y -q opencv-python opencv-contrib-python 2>/dev/null || true
+else
+  "$VPY" -m pip uninstall -y -q opencv-python-headless opencv-contrib-python-headless 2>/dev/null || true
+fi
 "$VPY" -m pip install "${PIP_ARGS[@]}" -r "$REQ"
 
 step "Проверка импорта OpenCV"
 if ! "$VPY" -c 'import cv2' 2>"$TMPD/cv2.err"; then
   warn "import cv2 упал: $(tail -1 "$TMPD/cv2.err")"
-  if grep -qE 'libGL|libgthread|libSM|libXext|libxcb' "$TMPD/cv2.err"; then
-    warn "Нет системных графических библиотек (libGL и т.п.). Без sudo их не поставить,"
-    warn "поэтому переключаюсь на opencv-python-headless (без окон, но запись/обработка работают)."
+  if grep -qE 'lib[A-Za-z0-9_+.-]+\.so' "$TMPD/cv2.err"; then
+    warn "Не хватает системной библиотеки: $(grep -oE 'lib[A-Za-z0-9_+.-]+\.so(\.[0-9]+)*' "$TMPD/cv2.err" | sort -u | tr '\n' ' ')"
+    warn "Переключаюсь на opencv-python-headless (без окон, но запись/обработка работают)."
+    warn "Чтобы вернуть окна (поставит недостающее через apt при наличии sudo): ./scripts/enable_opencv_gui.sh"
     "$VPY" -m pip uninstall -y -q opencv-python opencv-contrib-python || true
-    "$VPY" -m pip install "${PIP_ARGS[@]}" "$(grep -E '^opencv-python-headless' "$REPO_ROOT/requirements-headless.txt")"
+    "$VPY" -m pip install "${PIP_ARGS[@]}" --force-reinstall --no-deps "$(grep -E '^opencv-python-headless' "$REPO_ROOT/requirements-headless.txt")"
     "$VPY" -c 'import cv2' && ok "OpenCV headless работает (используйте --headless в live_view.py)"
   else
     die "OpenCV не импортируется — см. docs/TROUBLESHOOTING.md"

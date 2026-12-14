@@ -114,6 +114,18 @@ for name in ("numpy", "cv2", "pyrealsense2"):
     except Exception as e:  # noqa: BLE001
         print(f"  [x]  {name}: {e}")
 try:
+    from importlib import metadata
+    cv_pkgs = sorted(d.metadata["Name"] for d in metadata.distributions()
+                     if (d.metadata["Name"] or "").lower().startswith("opencv"))
+    if cv_pkgs:
+        print(f"  Пакеты OpenCV: {', '.join(cv_pkgs)}")
+    if len(cv_pkgs) > 1:
+        print("  [x]  Установлено несколько вариантов OpenCV — они конфликтуют. ./scripts/enable_opencv_gui.sh")
+    elif any("headless" in p.lower() for p in cv_pkgs):
+        print("  [!]  OpenCV без окон (headless): live_view.py только с --headless. Окна: ./scripts/enable_opencv_gui.sh")
+except Exception:  # noqa: BLE001
+    pass
+try:
     import pyrealsense2 as rs
     devs = rs.context().query_devices()
     print(f"  Устройств RealSense видно из Python: {len(devs)}")
@@ -129,6 +141,14 @@ fi
 step "Графика"
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then ok "Дисплей: ${DISPLAY:-}${WAYLAND_DISPLAY:-}"
 else warn "Нет DISPLAY — окна не откроются; используйте --headless или ssh -X"; fi
+if [ -n "${PY:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && "$PY" -c 'import cv2' 2>/dev/null; then
+  GUI_OUT="$(timeout 20 "$PY" -c 'import cv2; cv2.namedWindow("probe"); cv2.waitKey(1); cv2.destroyAllWindows()' 2>&1)"
+  if [ $? -eq 0 ]; then ok "Окна OpenCV открываются (live_view.py покажет картинку)"
+  else
+    warn "Окна OpenCV НЕ открываются: $(echo "$GUI_OUT" | grep -iE 'error|could not|cannot' | tail -1)"
+    warn "  Исправить: ./scripts/enable_opencv_gui.sh   (до этого: live_view.py --headless)"
+  fi
+fi
 have realsense-viewer && ok "realsense-viewer: $(command -v realsense-viewer)" || info "realsense-viewer не установлен (необязателен)"
 have rs-enumerate-devices && info "rs-enumerate-devices: $(command -v rs-enumerate-devices)"
 

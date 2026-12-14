@@ -13,7 +13,7 @@ import argparse
 import time
 
 import _common
-from _common import add_camera_args, has_display, make_camera
+from _common import add_camera_args, has_display, make_camera, opencv_gui_status
 
 from realsense_depth import colorize_depth, depth_stats  # noqa: E402
 from realsense_depth.io_utils import save_capture  # noqa: E402
@@ -99,12 +99,11 @@ def main():
         print("Нет графического дисплея (DISPLAY не задан) — включаю режим --headless.")
         headless = True
     if not headless:
-        try:
-            import cv2  # noqa: F401
-            if not hasattr(cv2, "imshow"):
-                raise ImportError
-        except ImportError:
-            print("OpenCV с GUI недоступен (установлен opencv-python-headless?) — режим --headless.")
+        ok, reason = opencv_gui_status()
+        if not ok:
+            print(f"Окно OpenCV открыть нельзя: {reason}\n"
+                  "  Чтобы включить окна:  ./scripts/enable_opencv_gui.sh\n"
+                  "  Сейчас работаю в режиме --headless (вывод в консоль).\n")
             headless = True
 
     with make_camera(args) as cam:
